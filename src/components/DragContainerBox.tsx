@@ -1,66 +1,100 @@
-import React, { ReactNode, useRef, useState, useEffect, memo } from 'react';
+'use client';
+
+import React, { ReactNode, useRef, useState, useEffect } from 'react';
 import { useDraggable, useDndMonitor } from '@dnd-kit/core';
 
 interface DragContainerBoxProps {
-  name: string;
+  id: string;
+  title: string;
   onClose: () => void;
+  onFocus: () => void;
+  zIndex: number;
+  isFocused: boolean;
   children?: ReactNode;
   initialPosition?: { x: number; y: number };
+  maxWidthClass?: string;
 }
 
 export default function DragContainerBox({
-  name,
+  id,
+  title,
   children,
   onClose,
-  initialPosition = { x: 0, y: 0 },
+  onFocus,
+  zIndex,
+  isFocused,
+  initialPosition = { x: 40, y: 40 },
+  maxWidthClass = 'md:w-[min(860px,calc(100vw-3rem))]',
 }: DragContainerBoxProps) {
   const [position, setPosition] = useState(initialPosition);
+  const [isMobile, setIsMobile] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setPosition(initialPosition);
-  }, [initialPosition]);
+    const checkViewport = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobile(mobile);
 
-  const { attributes, listeners, setNodeRef, transform } = useDraggable({
-    id: name,
-    data: { name },
-  });
+      if (!mobile && boxRef.current) {
+        const rect = boxRef.current.getBoundingClientRect();
+        const maxX = Math.max(16, window.innerWidth - rect.width - 16);
+        const maxY = Math.max(16, window.innerHeight - rect.height - 16);
+        setPosition((prev) => ({
+          x: Math.max(16, Math.min(prev.x, maxX)),
+          y: Math.max(16, Math.min(prev.y, maxY)),
+        }));
+      }
+    };
+
+    checkViewport();
+    window.addEventListener('resize', checkViewport);
+    return () => window.removeEventListener('resize', checkViewport);
+  }, []);
+
+  const { attributes, listeners, setNodeRef, transform, isDragging } =
+    useDraggable({
+      id,
+      data: { id },
+      disabled: isMobile,
+    });
 
   useDndMonitor({
     onDragEnd(event) {
-      if (event.active.id === name && event.delta) {
+      if (event.active.id === id && event.delta && !isMobile) {
         setPosition((prev) => {
           const newX = prev.x + event.delta.x;
           const newY = prev.y + event.delta.y;
 
           const box = boxRef.current;
-          if (!box) return prev;
+          if (!box) return { x: Math.max(16, newX), y: Math.max(16, newY) };
 
           const boxRect = box.getBoundingClientRect();
-          const viewportWidth = window.innerWidth;
-          const viewportHeight = window.innerHeight;
+          const maxX = Math.max(16, window.innerWidth - boxRect.width - 16);
+          const maxY = Math.max(
+            16,
+            window.innerHeight - Math.min(boxRect.height, 140) - 16
+          );
 
-          const maxX = viewportWidth - boxRect.width;
-          const maxY = viewportHeight - boxRect.height;
-
-          const clampedX = Math.max(0, Math.min(newX, maxX));
-          const clampedY = Math.max(0, Math.min(newY, maxY));
-
-          return { x: clampedX, y: clampedY };
+          return {
+            x: Math.max(16, Math.min(newX, maxX)),
+            y: Math.max(16, Math.min(newY, maxY)),
+          };
         });
       }
     },
   });
 
-  const dynamicTransform = transform
-    ? `translate3d(${position.x + transform.x}px, ${position.y + transform.y}px, 0)`
-    : `translate3d(${position.x}px, ${position.y}px, 0)`;
-
-  const style = {
-    transform: dynamicTransform,
-    position: 'absolute' as const,
-    zIndex: 10,
-  };
+  const desktopStyle: React.CSSProperties = isMobile
+    ? { zIndex }
+    : {
+        transform: transform
+          ? `translate3d(${position.x + transform.x}px, ${position.y + transform.y}px, 0)`
+          : `translate3d(${position.x}px, ${position.y}px, 0)`,
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        zIndex,
+      };
 
   return (
     <div
@@ -68,23 +102,40 @@ export default function DragContainerBox({
         setNodeRef(el);
         boxRef.current = el;
       }}
-      style={style}
-      className="bg-[#D7F3FF] rounded-[22px] ring-[4px] ring-[#1DA4A4] dark:bg-[#31466A] dark:outline-[#FDEBA1] shadow-lg/40 shadow-cyan-900 dark:shadow-cyan-500"
+      role="dialog"
+      aria-label={`${title} window`}
+      style={desktopStyle}
+      onMouseDown={onFocus}
+      onTouchStart={onFocus}
+      className={`${
+        isMobile
+          ? 'fixed inset-x-3 top-14 bottom-4 flex flex-col'
+          : `flex flex-col ${maxWidthClass} max-h-[calc(100dvh-4rem)]`
+      } bg-[#D7F3FF] dark:bg-[#31466A] rounded-[22px] ring-[4px] ${
+        isFocused
+          ? 'ring-[#1DA4A4] dark:ring-[#FDEBA1]/90 shadow-2xl shadow-cyan-950/40 dark:shadow-black/60'
+          : 'ring-[#1DA4A4]/80 dark:ring-[#1DA4A4]/80 shadow-xl shadow-cyan-950/25 dark:shadow-black/40'
+      } overflow-hidden ${isDragging ? 'cursor-grabbing' : 'animate-window-pop'}`}
     >
-      {/* Drag handle */}
-      <div className="relative w-full h-[40px] bg-[#1DA4A4] rounded-t-[19px] dark:bg-[#173061]">
+      {/* Title bar / Drag handle */}
+      <div className="relative flex items-center justify-between shrink-0 w-full h-[44px] px-4 bg-[#1DA4A4] dark:bg-[#173061] select-none">
         <div
-          {...attributes}
-          {...listeners}
-          className="absolute inset-0 cursor-move z-0 rounded-t-[19px]"
-        ></div>
-
-        <h2 className="absolute left-[5%] top-[15%] text-amber-50 text-2xl dark:text-[#FDEBA1] z-10 pointer-events-none">
-          {name}
-        </h2>
+          {...(isMobile ? {} : attributes)}
+          {...(isMobile ? {} : listeners)}
+          aria-label={isMobile ? undefined : `Drag ${title} window`}
+          className={`flex-1 flex items-center h-full ${
+            isMobile ? '' : 'cursor-grab active:cursor-grabbing'
+          }`}
+        >
+          <span className="text-amber-50 dark:text-[#FDEBA1] text-xl font-medium tracking-wide">
+            {title}
+          </span>
+        </div>
 
         <button
-          className="absolute right-[3%] top-[15%] text-amber-50 text-2xl dark:text-[#FDEBA1] z-10 cursor-pointer"
+          type="button"
+          aria-label={`Close ${title} window`}
+          className="ml-2 px-2 py-0.5 rounded-lg text-amber-50 dark:text-[#FDEBA1] text-lg font-mono font-semibold cursor-pointer transition-colors hover:bg-white/20 dark:hover:bg-[#FDEBA1]/15 focus-visible:outline-2 focus-visible:outline-amber-50"
           onClick={(e) => {
             e.stopPropagation();
             onClose();
@@ -94,7 +145,10 @@ export default function DragContainerBox({
         </button>
       </div>
 
-      <div className="p-3">{children}</div>
+      {/* Scrollable window content */}
+      <div className="flex-1 min-h-0 overflow-y-auto scrollbar-transparent p-4 sm:p-6 select-text">
+        {children}
+      </div>
     </div>
   );
 }
