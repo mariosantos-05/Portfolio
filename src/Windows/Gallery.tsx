@@ -1,101 +1,97 @@
-'use client'; // if using inside an app directory and you need interaction
+'use client';
 
 import Image from 'next/image';
 import React from 'react';
+import type { GalleryImage } from '@/components/ImageModal';
 
-const images = [
+export const GALLERY_IMAGES: GalleryImage[] = [
   {
-    src: '/Illustrations/blue.png',
-    alt: 'Blue Illustration of a sunrise',
-    description: 'Blue Illustration',
+    src: '/Illustrations/blue.webp',
+    alt: 'Digital illustration titled Blue by Mario Santos',
+    title: 'Blue',
   },
   {
-    src: '/Illustrations/kiki.png',
-    alt: 'Kiki Illustration of a sunrise',
-    description: 'Kiki Illustration',
+    src: '/Illustrations/kiki.webp',
+    alt: 'Digital illustration of Kiki by Mario Santos',
+    title: 'Kiki',
   },
   {
-    src: '/Illustrations/arale.png',
-    alt: 'Arale Illustration of a sunrise',
-    description: 'Arale Illustration',
+    src: '/Illustrations/arale.webp',
+    alt: 'Digital illustration of Arale by Mario Santos',
+    title: 'Arale',
   },
   {
-    src: '/Illustrations/perl.jpg',
-    alt: 'Perl Illustration of a sunrise',
-    description: 'Perl Illustration',
+    src: '/Illustrations/perl.webp',
+    alt: 'Digital illustration titled Perl by Mario Santos',
+    title: 'Perl',
   },
   {
-    src: '/Illustrations/hatsune.jpeg',
-    alt: 'Hatsune Illustration of a sunrise',
-    description: 'Hatsune Illustration',
-  },
-
-  {
-    src: '/Illustrations/power.png',
-    alt: 'Power Illustration of a sunrise',
-    description: 'Power Illustration',
+    src: '/Illustrations/hatsune.webp',
+    alt: 'Digital illustration of Hatsune Miku by Mario Santos',
+    title: 'Hatsune',
   },
   {
-    src: '/Illustrations/Llis.jpeg',
-    alt: 'Llis Illustration of a sunrise',
-    description: 'Llis Illustration',
+    src: '/Illustrations/power.webp',
+    alt: 'Digital illustration of Power by Mario Santos',
+    title: 'Power',
   },
   {
-    src: '/Illustrations/butterfly.png',
-    alt: 'Butterfly Illustration of a sunrise',
-    description: 'Butterfly Illustration',
+    src: '/Illustrations/Llis.webp',
+    alt: 'Digital illustration titled Llis by Mario Santos',
+    title: 'Llis',
+  },
+  {
+    src: '/Illustrations/butterfly.webp',
+    alt: 'Digital illustration titled Butterfly by Mario Santos',
+    title: 'Butterfly',
   },
 ];
 
-type GalleryProps = {
-  onImageClick: (img: {
-    src: string;
-    alt?: string;
-    description: string;
-  }) => void;
-};
+interface GalleryProps {
+  onImageClick: (index: number) => void;
+}
 
 const Gallery: React.FC<GalleryProps> = ({ onImageClick }) => {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-      <div className="min-w-[860px] min-h-[550px] p-6 rounded shadow-lg overflow-hidden">
-        <div className="flex flex-col mb-6">
-          <h1 className="text-4xl text-black dark:text-white">
-            I love drawings and art in general.
-          </h1>
-          <h2 className="text-2xl text-black dark:text-white">
-            Here are some of my most cherished works!
-          </h2>
-        </div>
+    <div className="space-y-5 text-slate-900 dark:text-[#EEF4FF]">
+      <div>
+        <h2 className="text-2xl sm:text-3xl font-semibold text-slate-900 dark:text-[#FDEBA1]">
+          I love drawings and art in general.
+        </h2>
+        <p className="mt-1 text-base sm:text-lg text-slate-700 dark:text-[#D5E3FA]">
+          Here are some of my most cherished digital illustrations — click any
+          piece to view it full size.
+        </p>
+      </div>
 
-        <div className="h-px bg-black dark:bg-[#FDEBA1] my-4" />
+      <div className="h-px bg-[#1DA4A4]/40 dark:bg-[#FDEBA1]/30" />
 
-        <div className="overflow-y-auto max-h-[550px] pr-2 scrollbar-thin scrollbar-thumb-gray-400 scrollbar-track-transparent">
-          <h1 className="text-3xl text-black dark:text-[#FDEBA1] mb-4">
-            Digital Illustration
-          </h1>
+      <div>
+        <h3 className="text-xl font-semibold text-[#0E7C7B] dark:text-[#FDEBA1] mb-4">
+          Digital Illustration ({GALLERY_IMAGES.length})
+        </h3>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-            {images.map((img, index) => (
-              <div
-                key={index}
-                className="relative aspect-[4/3] w-full rounded overflow-hidden cursor-pointer group"
-                onClick={() => onImageClick(img)}
-              >
-                <Image
-                  src={img.src}
-                  alt={img.alt}
-                  fill
-                  sizes="(max-width: 768px) 100vw,
-                         (max-width: 1200px) 50vw,
-                         33vw"
-                  className="object-cover group-hover:scale-105 transition-transform duration-300"
-                  placeholder="blur"
-                  blurDataURL="/placeholder.jpg" // Optional: Add a real tiny placeholder image if available
-                />
-              </div>
-            ))}
-          </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+          {GALLERY_IMAGES.map((img, index) => (
+            <button
+              key={img.src}
+              type="button"
+              onClick={() => onImageClick(index)}
+              aria-label={`View ${img.title} illustration`}
+              className="relative aspect-[4/3] w-full rounded-xl overflow-hidden cursor-pointer group bg-[#BCE7FA] dark:bg-[#233554] ring-1 ring-[#1DA4A4]/30 dark:ring-[#FDEBA1]/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1DA4A4] dark:focus-visible:outline-[#FDEBA1]"
+            >
+              <Image
+                src={img.src}
+                alt={img.alt}
+                fill
+                sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 260px"
+                className="object-cover transition-transform duration-300 group-hover:scale-105"
+              />
+              <span className="absolute inset-x-0 bottom-0 px-2.5 py-1.5 text-left text-xs sm:text-sm font-medium text-white bg-gradient-to-t from-slate-950/75 via-slate-950/35 to-transparent opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200">
+                {img.title}
+              </span>
+            </button>
+          ))}
         </div>
       </div>
     </div>

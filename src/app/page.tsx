@@ -1,283 +1,318 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import './globals.css';
+import { useCallback, useEffect, useState } from 'react';
+import Image from 'next/image';
+import {
+  DndContext,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import { useTheme } from 'next-themes';
 import ContainerBox from '@/components/container';
 import Button from '@/components/Button';
-import Image from 'next/image';
 import DragContainerBox from '@/components/DragContainerBox';
-import { DndContext } from '@dnd-kit/core';
 import About from '@/Windows/About';
 import Work from '@/Windows/Work';
 import Contact from '@/Windows/Contact';
-import Gallery from '@/Windows/Gallery';
+import Gallery, { GALLERY_IMAGES } from '@/Windows/Gallery';
 import ImageModal from '@/components/ImageModal';
 
+type WindowId = 'about' | 'work' | 'contact' | 'gallery';
+
+interface WindowConfig {
+  id: WindowId;
+  title: string;
+  label: string;
+  lightIcon: string;
+  darkIcon: string;
+  defaultWidth: number;
+  maxWidthClass: string;
+}
+
+const WINDOWS: WindowConfig[] = [
+  {
+    id: 'about',
+    title: 'About',
+    label: 'about',
+    lightIcon: '/buttons/about.svg',
+    darkIcon: '/buttons/aboutDark.svg',
+    defaultWidth: 820,
+    maxWidthClass: 'md:w-[min(820px,calc(100vw-3rem))]',
+  },
+  {
+    id: 'work',
+    title: 'Work',
+    label: 'work',
+    lightIcon: '/buttons/work.svg',
+    darkIcon: '/buttons/workDark.svg',
+    defaultWidth: 860,
+    maxWidthClass: 'md:w-[min(860px,calc(100vw-3rem))]',
+  },
+  {
+    id: 'contact',
+    title: 'Contact',
+    label: 'contact',
+    lightIcon: '/buttons/contact.svg',
+    darkIcon: '/buttons/contactDark.svg',
+    defaultWidth: 620,
+    maxWidthClass: 'md:w-[min(620px,calc(100vw-3rem))]',
+  },
+  {
+    id: 'gallery',
+    title: 'Gallery',
+    label: 'gallery',
+    lightIcon: '/buttons/gallery.svg',
+    darkIcon: '/buttons/galleryDark.svg',
+    defaultWidth: 840,
+    maxWidthClass: 'md:w-[min(840px,calc(100vw-3rem))]',
+  },
+];
+
+const WINDOW_MAP = Object.fromEntries(WINDOWS.map((w) => [w.id, w])) as Record<
+  WindowId,
+  WindowConfig
+>;
+
 export default function Home() {
-  const [activeBoxes, setActiveBoxes] = useState<string[]>([]);
-  const [showBox, setShowBox] = useState(true);
-  const [dark, setDark] = useState(false);
-  const [focusedBox, setFocusedBox] = useState<string | null>(null);
-  const [centerPosition, setCenterPosition] = useState<{
-    x: number;
-    y: number;
-  } | null>(null);
+  const { resolvedTheme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
 
-  const [selectedImage, setSelectedImage] = useState<{
-    src: string;
-    alt?: string;
-  } | null>(null);
+  // Ordered stack of open windows: last element is focused / on top
+  const [openWindows, setOpenWindows] = useState<WindowId[]>([]);
+  const [initialPositions, setInitialPositions] = useState<
+    Partial<Record<WindowId, { x: number; y: number }>>
+  >({});
+  const [selectedImageIndex, setSelectedImageIndex] = useState<number | null>(
+    null
+  );
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 4 },
+    })
+  );
 
   useEffect(() => {
-    const userPrefersDark = window.matchMedia(
-      '(prefers-color-scheme: dark)'
-    ).matches;
-    setDark(userPrefersDark);
+    setMounted(true);
   }, []);
 
-  useEffect(() => {
-    // This runs only on the client
-    const centerX = window.innerWidth / 2 - 250; // adjust 150 to half your box width
-    const centerY = window.innerHeight / 2 - 250; // adjust 100 to half your box height
+  const isDark = mounted && resolvedTheme === 'dark';
 
-    setCenterPosition({ x: centerX, y: centerY });
+  const toggleTheme = () => {
+    setTheme(isDark ? 'light' : 'dark');
+  };
+
+  const focusWindow = useCallback((id: WindowId) => {
+    setOpenWindows((prev) => {
+      if (prev[prev.length - 1] === id) return prev;
+      return [...prev.filter((item) => item !== id), id];
+    });
   }, []);
 
+  const openWindow = useCallback((id: WindowId) => {
+    setOpenWindows((prev) => {
+      if (prev.includes(id)) {
+        return [...prev.filter((item) => item !== id), id];
+      }
+
+      if (typeof window !== 'undefined') {
+        const cfg = WINDOW_MAP[id];
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const winWidth = Math.min(cfg.defaultWidth, vw - 48);
+        const estimatedHeight = Math.min(580, vh - 80);
+        const cascade = prev.length * 26;
+
+        const baseX = Math.max(24, (vw - winWidth) / 2);
+        const baseY = Math.max(24, (vh - estimatedHeight) / 2);
+        const maxX = Math.max(24, vw - winWidth - 24);
+        const maxY = Math.max(24, vh - estimatedHeight - 24);
+
+        const pos = {
+          x: Math.round(Math.min(baseX + cascade, maxX)),
+          y: Math.round(Math.min(baseY + cascade, maxY)),
+        };
+
+        setInitialPositions((positions) => ({ ...positions, [id]: pos }));
+      }
+
+      return [...prev, id];
+    });
+  }, []);
+
+  const closeWindow = useCallback((id: WindowId) => {
+    setOpenWindows((prev) => prev.filter((item) => item !== id));
+    if (id === 'gallery') {
+      setSelectedImageIndex(null);
+    }
+  }, []);
+
+  // Close topmost window on Escape (when image modal is not open)
   useEffect(() => {
-    if (dark) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [dark]);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (selectedImageIndex !== null) return;
+      setOpenWindows((prev) => (prev.length > 0 ? prev.slice(0, -1) : prev));
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedImageIndex]);
 
-  const openBox = (name: string) => {
-    if (!activeBoxes.includes(name)) {
-      setActiveBoxes((prev) => [...prev, name]);
-    }
-    setFocusedBox(name);
-  };
-
-  const closeBox = (name: string) => {
-    setActiveBoxes((prev) => prev.filter((box) => box !== name));
-    // If the closed box is the image modal, clear selectedImage
-    if (name === 'image') setSelectedImage(null);
-  };
+  const focusedWindow = openWindows[openWindows.length - 1] ?? null;
 
   return (
-    <DndContext>
-      <div className="relative min-h-screen min-w-screen overflow-hidden select-none">
-        <div className="absolute z-60">
-          {activeBoxes.map((box, index) => {
-            const isFocused = box === focusedBox;
-            // Give image box a very high zIndex so it's always on top
-            const zIndex =
-              box === 'image' ? 1000 : isFocused ? 100 + index : 50 + index;
-
-            return (
-              <div
-                key={box}
-                className="absolute"
-                style={{ zIndex }}
-                onMouseDown={() => setFocusedBox(box)}
-              >
-                {box === 'image' && selectedImage ? (
-                  <ImageModal
-                    src={selectedImage.src}
-                    alt={selectedImage.alt}
-                    onClose={() => {
-                      setSelectedImage(null);
-                      closeBox('image');
-                    }}
-                  />
-                ) : (
-                  <DragContainerBox
-                    name={box}
-                    initialPosition={centerPosition || undefined}
-                    onClose={() => closeBox(box)}
-                  >
-                    {box === 'about' && <About />}
-                    {box === 'work' && <Work />}
-                    {box === 'contact' && <Contact />}
-                    {box === 'gallery' && (
-                      <Gallery onImageClick={setSelectedImage} />
-                    )}
-                  </DragContainerBox>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="absolute inset-0 bg-[url('/background.png')] bg-cover bg-center z-0 pointer-events-none dark:bg-[url('/backgroundDark.png')]"></div>
-        <div className="absolute inset-0 bg-[url('/nuvens.png')] bg-cover bg-center z-10 pointer-events-none bottom-75 dark:bg-[url('/stars.png')] dark:bottom-0 dark:z-45"></div>
+    <DndContext sensors={sensors}>
+      <div className="relative h-dvh w-full overflow-hidden select-none">
+        {/* Painterly sky / starry night background layers */}
         <div
-          className="absolute inset-0 z-[9] pointer-events-none bg-no-repeat bg-center bg-contain top-8 hidden  2xl:dark:block dark:block "
+          aria-hidden="true"
+          className="fixed inset-0 bg-[url('/background.webp')] dark:bg-[url('/backgroundDark.webp')] bg-cover bg-center z-0 pointer-events-none"
+        />
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 bg-[url('/nuvens.webp')] dark:bg-[url('/stars.png')] bg-cover bg-center z-[2] pointer-events-none opacity-95"
+        />
+        <div
+          aria-hidden="true"
+          className="fixed inset-4 sm:inset-6 z-[3] pointer-events-none bg-no-repeat bg-center bg-contain hidden dark:block opacity-90"
           style={{ backgroundImage: `url('/Group 3.svg')` }}
-        ></div>
+        />
         <div
-          className="absolute inset-0 z-[9] pointer-events-none  bg-no-repeat bg-center bg-contain top-8 dark:hidden 2xl:block "
+          aria-hidden="true"
+          className="fixed inset-4 sm:inset-6 z-[3] pointer-events-none bg-no-repeat bg-center bg-contain block dark:hidden opacity-90"
           style={{ backgroundImage: `url('/Group 2.svg')` }}
-        ></div>
-        {/* TODO: adjust the sizes for both modes*/}
-        {/* The above is just background */}
+        />
 
-        <div className="relative min-h-screen flex flex-row items-center justify-center ">
-          <div className="relative min-h-screen left-[-480px] ">
-            <div className="relative z-9 dark:top-[110px]">
-              <Button
-                SvgIcon={() => (
-                  <>
-                    <Image
-                      className="block dark:hidden"
-                      src="/buttons/sun.svg"
-                      alt="Light mode icon"
-                      width={686}
-                      height={606}
-                    />
-                    <Image
-                      className="hidden dark:block"
-                      src="/buttons/moon.png"
-                      alt="Dark mode icon"
-                      width={286}
-                      height={270}
-                    />
-                  </>
-                )}
-                altText=""
-                onClick={() => setDark(!dark)}
+        {/* Sun / Moon theme toggle — clearly visible & clickable in top-left */}
+        <div className="fixed top-3 left-3 sm:top-5 sm:left-6 z-30">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="group relative flex items-center justify-center p-1 rounded-full cursor-pointer transition-transform duration-300 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1DA4A4] dark:focus-visible:outline-[#FDEBA1]"
+          >
+            {/* Light mode sun + decorative cloud */}
+            <span className="relative block dark:hidden w-20 h-20 sm:w-32 sm:h-32 md:w-40 md:h-40">
+              <Image
+                src="/buttons/sun.svg"
+                alt="Sun — switch to dark mode"
+                fill
+                sizes="(max-width: 640px) 80px, 160px"
+                className="object-contain drop-shadow-md transition-transform duration-500 group-hover:rotate-12"
+                priority
               />
-            </div>
-
-            <div className=" absolute z-50 bottom-30 dark:opacity-0 dark:">
               <Image
                 src="/cloud.svg"
-                alt="Example Icon"
-                width={498}
-                height={129}
+                alt=""
+                width={150}
+                height={40}
+                className="hidden sm:block absolute -bottom-2 -right-6 w-28 md:w-36 h-auto pointer-events-none"
               />
-            </div>
-          </div>
+            </span>
 
-          <div className="absolute z-40 ">
-            {showBox && (
-              <ContainerBox name="Home" onClose={() => setShowBox(false)}>
-                <div className="relative flex m-10 right-10 justify-center select-none pointer-events-none">
-                  <Image
-                    className="block dark:hidden"
-                    src="/mario Here.svg"
-                    alt=""
-                    width={498}
-                    height={129}
-                  />
-                  <Image
-                    className="hidden dark:block"
-                    src="/mario HereDark.svg"
-                    alt=""
-                    width={498}
-                    height={129}
-                  />
-                </div>
-
-                <div className="flex flex-row justify-between space-x-20 p-10 items-end  ">
-                  <Button
-                    SvgIcon={() =>
-                      dark ? (
-                        <Image
-                          src="/buttons/aboutDark.svg"
-                          alt="About dark"
-                          width={128}
-                          height={115}
-                        />
-                      ) : (
-                        <Image
-                          src="/buttons/about.svg"
-                          alt="About"
-                          width={128}
-                          height={115}
-                        />
-                      )
-                    } // Use next/image
-                    altText="about"
-                    onClick={() => openBox('about')}
-                  />
-                  <Button
-                    SvgIcon={() =>
-                      dark ? (
-                        <Image
-                          src="/buttons/workDark.svg"
-                          alt="work dark"
-                          width={128}
-                          height={115}
-                        />
-                      ) : (
-                        <Image
-                          src="/buttons/work.svg"
-                          alt="work"
-                          width={128}
-                          height={115}
-                        />
-                      )
-                    }
-                    altText="work"
-                    onClick={() => openBox('work')}
-                  />
-                  <Button
-                    SvgIcon={() =>
-                      dark ? (
-                        <Image
-                          src="/buttons/contactDark.svg"
-                          alt="contact dark"
-                          width={128}
-                          height={115}
-                        />
-                      ) : (
-                        <Image
-                          src="/buttons/contact.svg"
-                          alt="contact"
-                          width={128}
-                          height={115}
-                        />
-                      )
-                    }
-                    altText="contact"
-                    onClick={() => openBox('contact')}
-                  />
-                  <Button
-                    SvgIcon={() =>
-                      dark ? (
-                        <Image
-                          src="/buttons/galleryDark.svg"
-                          alt="gallery dark"
-                          width={128}
-                          height={115}
-                        />
-                      ) : (
-                        <Image
-                          src="/buttons/gallery.svg"
-                          alt="galley"
-                          width={128}
-                          height={115}
-                        />
-                      )
-                    }
-                    altText="gallery"
-                    onClick={() => openBox('gallery')}
-                  />
-                </div>
-              </ContainerBox>
-            )}
-          </div>
+            {/* Dark mode crescent moon */}
+            <span className="relative hidden dark:block w-16 h-16 sm:w-28 sm:h-28 md:w-36 md:h-36">
+              <Image
+                src="/buttons/moon.png"
+                alt="Moon — switch to light mode"
+                fill
+                sizes="(max-width: 640px) 64px, 144px"
+                className="object-contain drop-shadow-md transition-transform duration-300 group-hover:-rotate-6"
+                priority
+              />
+            </span>
+          </button>
         </div>
-      </div>
 
-      {selectedImage && (
-        <ImageModal
-          src={selectedImage.src}
-          alt={selectedImage.alt}
-          onClose={() => setSelectedImage(null)}
-        />
-      )}
+        {/* Centered Home Desktop Card */}
+        <main className="relative z-20 h-full w-full flex flex-col items-center justify-center px-4 py-10 sm:py-12">
+          <ContainerBox name="Home">
+            <div className="flex flex-col items-center text-center">
+              <h1 className="sr-only">Mario Santos — Interactive Portfolio</h1>
+
+              <div className="w-full max-w-[280px] sm:max-w-[400px] my-1 sm:my-2 pointer-events-none">
+                <Image
+                  className="block dark:hidden w-full h-auto"
+                  src="/mario Here.svg"
+                  alt="Mario here"
+                  width={498}
+                  height={129}
+                  priority
+                />
+                <Image
+                  className="hidden dark:block w-full h-auto"
+                  src="/mario HereDark.svg"
+                  alt="Mario here"
+                  width={498}
+                  height={129}
+                  priority
+                />
+              </div>
+
+              <p className="text-sm sm:text-base font-medium text-[#0E7C7B] dark:text-[#C5D8F7] max-w-md mb-4 sm:mb-6">
+                Computer Engineering @ UnB · Software Engineering, AI/ML &amp;
+                Autonomous Robotics
+              </p>
+
+              <nav
+                aria-label="Portfolio sections"
+                className="w-full grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 justify-items-center"
+              >
+                {WINDOWS.map((win) => (
+                  <Button
+                    key={win.id}
+                    lightIconSrc={win.lightIcon}
+                    darkIconSrc={win.darkIcon}
+                    label={win.label}
+                    isActive={openWindows.includes(win.id)}
+                    onClick={() => openWindow(win.id)}
+                  />
+                ))}
+              </nav>
+            </div>
+          </ContainerBox>
+        </main>
+
+        {/* Floating Draggable / Responsive Windows */}
+        {openWindows.map((id, index) => {
+          const cfg = WINDOW_MAP[id];
+          const isFocused = id === focusedWindow;
+          const zIndex = 50 + index;
+
+          return (
+            <DragContainerBox
+              key={id}
+              id={id}
+              title={cfg.title}
+              zIndex={zIndex}
+              isFocused={isFocused}
+              initialPosition={initialPositions[id]}
+              maxWidthClass={cfg.maxWidthClass}
+              onFocus={() => focusWindow(id)}
+              onClose={() => closeWindow(id)}
+            >
+              {id === 'about' && <About />}
+              {id === 'work' && <Work />}
+              {id === 'contact' && <Contact />}
+              {id === 'gallery' && (
+                <Gallery onImageClick={setSelectedImageIndex} />
+              )}
+            </DragContainerBox>
+          );
+        })}
+
+        {/* Full-screen Gallery Lightbox */}
+        {selectedImageIndex !== null && (
+          <ImageModal
+            images={GALLERY_IMAGES}
+            currentIndex={selectedImageIndex}
+            onClose={() => setSelectedImageIndex(null)}
+            onNavigate={setSelectedImageIndex}
+          />
+        )}
+      </div>
     </DndContext>
   );
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono, Roboto } from 'next/font/google';
+import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
-import { ThemeProvider } from '@/components/providers/ThemeProvider.';
+import { ThemeProvider } from '@/components/providers/ThemeProvider';
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -14,8 +14,17 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Mario Santos card',
-  description: 'Portfolio de Mario Santos',
+  title: 'Mario Santos | Portfolio',
+  description:
+    'Interactive desktop portfolio of Mario Augusto Vieira dos Santos — Computer Engineering @ UnB, Software Engineering, AI/ML & Autonomous Robotics.',
+  openGraph: {
+    title: 'Mario Santos | Portfolio',
+    description:
+      'Computer Engineering @ UnB · Software Engineering, AI/ML, Autonomous Robotics & Digital Illustration.',
+    url: 'https://mariodesktop.vercel.app/',
+    siteName: 'Mario Desktop',
+    type: 'website',
+  },
 };
 
 export default function RootLayout({
@@ -24,14 +33,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    // suppressHydrationWarning helps avoid React warnings
     <html lang="en" suppressHydrationWarning>
-      <body className={`${geistMono.variable} font-sans`}>
-        {/* Wrap the entire content that should react to theme changes */}
-        <ThemeProvider>
-          {/* e.g., <Header /> */}
-          {children}
-        </ThemeProvider>
+      <body
+        className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
+      >
+        <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
   );
